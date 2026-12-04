@@ -13,6 +13,7 @@ import re
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .image_service import IIIFError, IIIFImageService
@@ -42,6 +43,14 @@ app.add_middleware(
     allow_methods=["GET", "OPTIONS", "HEAD"],
     allow_headers=["*"],
 )
+
+# Serve static files from the directory configured through DOC_ROOT at the
+# /_/ location (e.g. /_/some/file.png -> $DOC_ROOT/some/file.png).
+# Static files are served by Starlette's StaticFiles, which rejects
+# path traversal attempts.
+doc_root = settings.doc_root
+if doc_root:
+    app.mount("/_/", StaticFiles(directory=doc_root), name="docroot")
 
 
 def get_service() -> IIIFImageService:

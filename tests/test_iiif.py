@@ -525,3 +525,38 @@ def test_no_redirect_direct_id_unknown(c, tmp_path, lookup_db):
     response = c.get("/doesnotexist.jpg", follow_redirects=False)
     assert response.status_code == 404
     assert response.content
+
+
+def test_static_files_from_doc_root(tmp_path, monkeypatch):
+    (tmp_path / "hello.txt").write_text("hello world")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "nested.txt").write_text("nested")
+    monkeypatch.setenv("DOC_ROOT", str(tmp_path))
+    import importlib
+
+    import iiif.main as main_module
+    reloaded = importlib.reload(main_module)
+    client = TestClient(reloaded.app)
+    response = client.get("/_/hello.txt")
+    assert response.status_code == 200
+    assert response.text == "hello world"
+    response = client.get("/_/sub/nested.txt")
+    assert response.status_code == 200
+    assert response.text == "nested"
+    response = client.get("/_/missing.txt")
+    assert response.status_code == 404
+
+
+def test_static_files_reject_path_traversal(tmp_path, monkeypatch):
+    (tmp_path / "hello.txt").write_text("hello world")
+    monkeypatch.setenv("DOC_ROOT", str(tmp_path))
+    import importlib
+
+    import iiif.main as main_module
+    reloaded = importlib.reload(main_module)
+    client = TestClient(reloaded.app)
+    response = client.get("/_/..%2f..%2fetc%2fpasswd")
+    assert response.status_code == 404
+    response = client.get("/_/../../etc/passwd")
+    assert response.status_code == 404

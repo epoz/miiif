@@ -97,6 +97,18 @@ GET /{image_id}/tiles/{tile_size}/{scale}
 
 Returns a tile of the image, e.g. `/myimage/tiles/256/2`.
 
+### Static files
+
+```
+GET /_/path/to/file
+```
+
+Serves the files found under the document root directory (configured through
+the `DOC_ROOT` environment variable). For example, with
+`DOC_ROOT=/var/www/docroot`, the request `/_/image1.jpg` serves
+`/var/www/docroot/image1.jpg`. The static file serving is only active when
+`DOC_ROOT` is set.
+
 ## Configuration
 
 Settings can be provided through environment variables, optionally via a `.env`
@@ -125,6 +137,9 @@ IIIF_PLAUSIBLE_DOMAIN=
 * `IIIF_PLAUSIBLE_DOMAIN` — Plausible site domain the usage events are
   attributed to; when set, usage tracking is enabled (no events are sent
   otherwise).
+* `DOC_ROOT` — document root directory for the static files served at
+  `/_/...` (e.g. `/_/image1.jpg` serves `$DOC_ROOT/image1.jpg`). When unset,
+  the static file serving is disabled.
 * `IIIF_PLAUSIBLE_ENABLED` — optional explicit on/off switch for usage
   tracking; when unset, tracking follows the presence of `IIIF_PLAUSIBLE_DOMAIN`.
 

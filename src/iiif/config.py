@@ -70,5 +70,14 @@ class Settings:
     def plausible_domain(self) -> str:
         return os.environ.get("IIIF_PLAUSIBLE_DOMAIN") or DEFAULT_PLAUSIBLE_DOMAIN
 
+    @property
+    def doc_root(self) -> str | None:
+        """Document root directory for the ``/_/`` static file serving.
+
+        Configured through the ``DOC_ROOT`` environment variable; unset
+        means the static file serving is disabled.
+        """
+        return os.environ.get("DOC_ROOT") or None
+
 
 settings = Settings()
