@@ -8,10 +8,11 @@ python bindings (``pyvips``).
 """
 
 import json
+import re
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from .config import settings
 from .image_service import IIIFError, IIIFImageService
@@ -98,6 +99,74 @@ def _track(
     )
 
 
+def _is_size_token(token: str) -> bool:
+    """Return True for IIIF size tokens: ``max``, ``full`` or a size expression."""
+    if token in ("max", "full"):
+        return True
+    return "," in token or "pct:" in token
+
+
+def _is_request_token(token: str) -> bool:
+    """Return True for tokens that may appear in an image request path."""
+    if token in ("full", "square", "max"):
+        return True
+    if re.fullmatch(r"!?[0-9]+", token):
+        return True
+    if token in ("default", "color", "gray", "bitonal"):
+        return True
+    return bool(re.search(r"[,\s]|pct:", token)) or "." in token
+
+
+def _has_sizing_or_info_suffix(suffix: str) -> bool:
+    """Return True if the path suffix is a sizing or info suffix.
+
+    The suffix may be empty (the image identifier requested directly), the
+    info suffix (``info`` or ``info.json``) or a sizing (size) token, or a
+    (partial) image request made of valid region, size, rotation, quality and
+    format tokens.
+    """
+    segments = [segment for segment in suffix.split("/") if segment]
+    if not segments:
+        # The image identifier was requested directly.
+        return True
+    if segments[0] == "info" or segments[0].startswith("info."):
+        return len(segments) == 1
+    if len(segments) == 1:
+        return _is_size_token(segments[0])
+    return all(_is_request_token(segment) for segment in segments)
+
+
+def _redirect_to_info_path(
+    image_id: str,
+    suffix: str,
+    request: Request,
+    svc: IIIFImageService,
+) -> Response:
+    """Redirect to the ``./info.json`` path for an existing image id.
+
+    When the image identifier exists and the request carries a sizing or info
+    suffix (e.g. ``/{image_id}/info`` or ``/{image_id}/max``), respond with a
+    redirect (307) to ``/{image_id}/info.json``. Otherwise (unknown image id
+    or an unrecognized suffix) respond with a 404.
+    """
+    try:
+        svc.find_image(image_id)
+    except IIIFError as exc:
+        return _error_response(exc)
+    if not _has_sizing_or_info_suffix(suffix):
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": "NotFound",
+                "message": f"Unrecognized request: /{image_id}/{suffix.strip('/')}",
+            },
+        )
+    target = f"{_base_uri(request)}/{image_id}/info.json"
+    if request.url.query:
+        target = f"{target}?{request.url.query}"
+    return RedirectResponse(url=target, status_code=307)
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok"}
@@ -166,6 +235,28 @@ def image_tiles(
     except IIIFError as exc:
         return _error_response(exc)
     return Response(content=data, media_type=mime, headers={"Cache-Control": "no-cache"})
+
+
+@app.api_route("/{image_id}", methods=["GET", "HEAD"])
+def image_id_redirect(image_id: str, request: Request, svc: IIIFImageService = Depends(get_service)):
+    """Handle a request for an image id requested directly."""
+    return _redirect_to_info_path(image_id, "", request, svc)
+
+
+@app.api_route("/{image_id}/{suffix:path}", methods=["GET", "HEAD"])
+def image_id_suffix_redirect(
+    image_id: str,
+    suffix: str,
+    request: Request,
+    svc: IIIFImageService = Depends(get_service),
+):
+    """Handle requests for an image id with a sizing or info suffix.
+
+    Registered after the specific routes so that it only catches requests
+    that no other route matches. If the image id exists and the suffix is a
+    sizing or info suffix, redirect to the ``./info.json`` path.
+    """
+    return _redirect_to_info_path(image_id, suffix, request, svc)
 
 
 app.add_exception_handler(IIIFError, iiif_error_handler)

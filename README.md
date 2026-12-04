@@ -52,6 +52,14 @@ request to `/{image_id}/info.json` returns the same status code and metadata
 (media type, content length) as the corresponding `GET`, without a response
 body, so clients can probe an image's information before fetching it.
 
+### Image identifier requests
+
+When an existing image identifier is requested directly (`/{image_id}`), or
+with a sizing or info suffix (e.g. `/{image_id}/info` or `/{image_id}/max`),
+the server responds with a redirect (HTTP 307) to the `./info.json` path
+(`/{image_id}/info.json`). The redirect only happens when the image
+identifier exists; otherwise a 404 is returned.
+
 ### Image requests
 
 ```

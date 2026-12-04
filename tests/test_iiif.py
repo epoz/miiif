@@ -471,3 +471,57 @@ def test_head_requests_not_tracked(c, tmp_path, lookup_db, monkeypatch, method, 
     response = getattr(c, method.lower())(url)
     assert response.status_code == 200
     send_event_mock.assert_not_called()
+
+
+def test_redirect_info_suffix(c, tmp_path, lookup_db):
+    make_image(tmp_path / "basic.jpg")
+    register_image(lookup_db, "basic.jpg", tmp_path / "basic.jpg")
+    response = c.get("/basic.jpg/info", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"].endswith("/basic.jpg/info.json")
+
+
+def test_redirect_size_suffix(c, tmp_path, lookup_db):
+    make_image(tmp_path / "basic.jpg")
+    register_image(lookup_db, "basic.jpg", tmp_path / "basic.jpg")
+    response = c.get("/basic.jpg/max", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"].endswith("/basic.jpg/info.json")
+
+
+def test_redirect_follows_to_info(c, tmp_path, lookup_db):
+    make_image(tmp_path / "basic.jpg")
+    register_image(lookup_db, "basic.jpg", tmp_path / "basic.jpg")
+    response = c.get("/basic.jpg/info")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/ld+json")
+
+
+def test_no_redirect_unknown_image(c, tmp_path, lookup_db):
+    make_image(tmp_path / "basic.jpg")
+    register_image(lookup_db, "basic.jpg", tmp_path / "basic.jpg")
+    response = c.get("/doesnotexist.jpg/info", follow_redirects=False)
+    assert response.status_code == 404
+    assert response.content
+
+
+def test_no_redirect_unrecognized_suffix(c, tmp_path, lookup_db):
+    make_image(tmp_path / "basic.jpg")
+    register_image(lookup_db, "basic.jpg", tmp_path / "basic.jpg")
+    response = c.get("/basic.jpg/foo", follow_redirects=False)
+    assert response.status_code == 404
+    assert response.content
+
+
+def test_redirect_direct_id(c, tmp_path, lookup_db):
+    make_image(tmp_path / "basic.jpg")
+    register_image(lookup_db, "basic.jpg", tmp_path / "basic.jpg")
+    response = c.get("/basic.jpg", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"].endswith("/basic.jpg/info.json")
+
+
+def test_no_redirect_direct_id_unknown(c, tmp_path, lookup_db):
+    response = c.get("/doesnotexist.jpg", follow_redirects=False)
+    assert response.status_code == 404
+    assert response.content
